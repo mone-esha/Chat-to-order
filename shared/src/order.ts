@@ -1,7 +1,12 @@
 import { z } from "zod";
 
-// 1. AI Extraction Schema (For the Bot)
-export const ExtractedOrder = z.object({
+export const PaymentMethodSchema = z.enum(["cod", "bkash", "nagad"]);
+export const OrderStatusSchema = z.enum([
+  "pending", "confirmed", "shipped", "delivered", "cancelled",
+]);
+
+// What the bot's LLM produces
+export const ExtractedOrderSchema = z.object({
   items: z.array(z.object({
     rawName: z.string(),
     quantity: z.number().int().positive().default(1),
@@ -9,35 +14,56 @@ export const ExtractedOrder = z.object({
     color: z.string().nullable(),
   })),
   address: z.string().nullable(),
-  paymentMethod: z.enum(["cod", "bkash", "nagad"]).nullable(),
-  language: z.enum(["en", "bn", "banglish", "mixed"]).nullable(), // Added nullable
+  paymentMethod: PaymentMethodSchema.nullable(),
+  language: z.enum(["en", "bn", "banglish", "mixed"]).nullable(), // Fixed!
   missing: z.array(z.string()),
 });
-export type ExtractedOrder = z.infer<typeof ExtractedOrder>;
 
-// 2. Catalog Product Schema (For Person B's API)
-export const Product = z.object({
+// For GET /products (B4)
+export const ProductSchema = z.object({
   id: z.string(),
   name: z.string(),
-  price: z.number().positive(),
+  price: z.number().nonnegative(),
   aliases: z.array(z.string()),
   variants: z.array(z.object({
-    size: z.string(),
+    id: z.string(),
+    size: z.string().nullable(),
+    color: z.string().nullable(),
     stock: z.number().int().nonnegative(),
   })),
 });
-export type Product = z.infer<typeof Product>;
 
-// 3. Final Order Schema (For POST /orders)
-
-export const CreateOrderPayload = z.object({
+// Bot -> POST /orders. No prices: the server computes them.
+export const CreateOrderSchema = z.object({
   customerId: z.string(),
   items: z.array(z.object({
     productId: z.string(),
+    variantId: z.string().nullable(),
     quantity: z.number().int().positive(),
-    size: z.string().nullable(),
-  })),
-  address: z.string(), // Address is required here because we only send after confirmation
-  paymentMethod: z.enum(["cod", "bkash", "nagad"]),
+  })).min(1),
+  address: z.string().min(1),
+  paymentMethod: PaymentMethodSchema,
 });
-export type CreateOrderPayload = z.infer<typeof CreateOrderPayload>;
+
+// A saved order, as returned by the API
+export const OrderSchema = z.object({
+  id: z.string(),
+  customerId: z.string(),
+  items: z.array(z.object({
+    productId: z.string(),
+    variantId: z.string().nullable(),
+    name: z.string(),
+    quantity: z.number().int().positive(),
+    unitPrice: z.number().nonnegative(),
+  })),
+  total: z.number().nonnegative(),
+  status: OrderStatusSchema,
+  address: z.string(),
+  paymentMethod: PaymentMethodSchema,
+  createdAt: z.string(),
+});
+
+export type ExtractedOrder = z.infer<typeof ExtractedOrderSchema>;
+export type Product = z.infer<typeof ProductSchema>;
+export type CreateOrder = z.infer<typeof CreateOrderSchema>;
+export type Order = z.infer<typeof OrderSchema>;
