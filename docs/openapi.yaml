@@ -52,7 +52,7 @@ paths:
     get:
       summary: List orders (staff only)
       security:
-        - staffSession: []   
+        - staffSession: []
       responses:
         '200':
           description: OK
@@ -112,7 +112,7 @@ components:
     staffSession:
       type: apiKey
       in: cookie
-      name: better-auth.session_token   
+      name: better-auth.session_token
   schemas:
     PaymentMethod:
       type: string
@@ -128,7 +128,7 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        price: { type: number, minimum: 0 }   # whole taka on the wire
+        price: { type: number, minimum: 0 } # whole taka on the wire
         aliases:
           type: array
           items: { type: string }
