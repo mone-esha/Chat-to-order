@@ -9,7 +9,7 @@ export const ExtractedOrder = z.object({
   })),
   address: z.string().nullable(),
   paymentMethod: z.enum(["cod", "bkash", "nagad"]).nullable(),
-  language: z.enum(["en", "bn", "banglish", "mixed"]),
+  language: z.enum(["en", "bn", "banglish", "mixed"]).nullable(), // <--- Added .nullable() here
   missing: z.array(z.string()),
 });
 
