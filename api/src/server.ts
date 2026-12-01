@@ -1,8 +1,9 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
+import { authPlugin } from "./plugins/auth-plugin.js";
 
-const PORT = Number(process.env.PORT ?? 4000);
+const PORT = Number(process.env.PORT ?? 3001);
 
 const app = Fastify({ logger: true });
 
@@ -12,8 +13,10 @@ await app.register(cors, {
 });
 
 await app.register(cookie);
+await app.register(authPlugin);
 
 app.get('/health', async () => ({ ok: true }));
+app.listen({ port: 3001, host: "0.0.0.0" });
 
 try {
   await app.listen({ port: PORT, host: '0.0.0.0' });
