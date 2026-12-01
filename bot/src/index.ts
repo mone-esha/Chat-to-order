@@ -1,17 +1,12 @@
-import { Bot } from "grammy";
-import dotenv from "dotenv";
+import { config } from "./config.js";
+import type { ChannelAdapter } from "./channels/types.js";
+import { TelegramAdapter } from "./channels/telegram.js";
 
-dotenv.config();
+const channel: ChannelAdapter = new TelegramAdapter(config.telegramToken);
 
-const token = process.env.TELEGRAM_BOT_TOKEN;
+channel.onMessage(async (msg) => {
+  await channel.sendText(msg.chatId, "received");
+});
 
-if (!token) {
-  throw new Error("TELEGRAM_BOT_TOKEN is missing from your .env file!");
-}
-
-const bot = new Bot(token);
-
-bot.on("message:text", (ctx) => ctx.reply("received"));
-
-bot.start();
-console.log("Bot is running...");
+console.log("Bot is running via adapter");
+channel.start();
