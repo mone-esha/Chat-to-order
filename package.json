@@ -1,39 +1,19 @@
 {
-  "name": "chatorder",
+  "name": "chat-to-order",
   "version": "1.0.0",
   "private": true,
   "description": "Monorepo: `bot/`, `api/`, `dashboard/`, `shared/`, `docs/`.",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs"
-  },
+  "workspaces": ["api", "shared", "dashboard", "bot"],
   "scripts": {
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "format:check": "prettier --check ."
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/mone-esha/Chat-to-order.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/mone-esha/Chat-to-order/issues"
-  },
-  "homepage": "https://github.com/mone-esha/Chat-to-order#readme",
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",
     "eslint": "^9.0.0",
     "prettier": "^3.3.0",
-    "prisma": "^7.10.1",
     "typescript": "^5.5.0"
-  },
-  "dependencies": {
-    "@prisma/client": "^7.10.1"
   }
 }
