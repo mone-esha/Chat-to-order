@@ -26,10 +26,14 @@
   },
   "homepage": "https://github.com/mone-esha/Chat-to-order#readme",
   "devDependencies": {
-    "prettier": "^3.3.0",
-    "eslint": "^9.0.0",
-    "typescript": "^5.5.0",
+    "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",
-    "@typescript-eslint/eslint-plugin": "^8.0.0"
+    "eslint": "^9.0.0",
+    "prettier": "^3.3.0",
+    "prisma": "^7.10.1",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^7.10.1"
   }
 }

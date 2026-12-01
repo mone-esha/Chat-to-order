@@ -1,0 +1,81 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Product {
+  id        String         @id @default(cuid())
+  name      String
+  price     Int            // stores paisa (integer)
+  createdAt DateTime       @default(now())
+  aliases   ProductAlias[]
+  variants  ProductVariant[]
+  orderItems OrderItem[]
+}
+
+model ProductAlias {
+  id        String  @id @default(cuid())
+  alias     String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+
+  @@unique([alias, productId])
+}
+
+model ProductVariant {
+  id        String    @id @default(cuid())
+  size      String?
+  color     String?
+  stock     Int       @default(0)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+  orderItems OrderItem[]
+}
+
+model Customer {
+  id         String  @id @default(cuid())
+  telegramId String? @unique  // bot creates/finds customer by this
+  name       String?
+  createdAt  DateTime @default(now())
+  orders     Order[]
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  customer      Customer    @relation(fields: [customerId], references: [id])
+  customerId    String
+  total         Int         // paisa
+  status        String      @default("pending") // pending/confirmed/shipped/delivered/cancelled
+  address       String
+  paymentMethod String      // cod/bkash/nagad
+  createdAt     DateTime    @default(now())
+  items         OrderItem[]
+  stockMovements StockMovement[]
+}
+
+model OrderItem {
+  id        String         @id @default(cuid())
+  order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId   String
+  product   Product        @relation(fields: [productId], references: [id])
+  productId String
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+  variantId String?
+  quantity  Int
+  unitPrice Int            // paisa
+}
+
+model StockMovement {
+  id        String   @id @default(cuid())
+  order     Order    @relation(fields: [orderId], references: [id])
+  orderId   String
+  productId String
+  variantId String?
+  delta     Int      // negative = decrement, positive = restore
+  type      String   // sale/cancel
+  createdAt DateTime @default(now())
+}
