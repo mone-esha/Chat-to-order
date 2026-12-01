@@ -4,7 +4,6 @@ import { TelegramAdapter } from "./channels/telegram.js";
 import { extractOrder } from "./extract.js";
 import { MockCatalogClient } from "./catalog/mock.js";
 import type { CatalogClient } from "./catalog/types.js";
-
 const channel: ChannelAdapter = new TelegramAdapter(config.telegramToken);
 
 // Load the mock catalog on startup (from A5)
