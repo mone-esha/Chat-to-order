@@ -5,6 +5,7 @@ import cookie from "@fastify/cookie";
 import { authPlugin } from "./plugins/auth-plugin.js";
 import { productRoutes } from "./routes/products.js";
 import { customerRoutes } from "./routes/customers.js";
+import { orderRoutes } from "./routes/orders.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const app = Fastify({ logger: true });
@@ -21,6 +22,7 @@ app.get("/health", async () => ({ ok: true }));
 
 await app.register(productRoutes);
 await app.register(customerRoutes);
+await app.register(orderRoutes);
 
 try {
   await app.listen({ port: PORT, host: "0.0.0.0" });
