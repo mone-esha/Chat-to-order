@@ -3,6 +3,13 @@ import { CreateOrderSchema } from "../shared-schemas.js";
 import { prisma } from "../db.js";
 import { requireBotOrStaff } from "../guards.js";
 
+function orderFingerprint(items: { variantId: string; quantity: number }[]): string {
+  return items
+    .map((i) => `${i.variantId}:${i.quantity}`)
+    .sort()
+    .join("|");
+}
+
 export async function orderRoutes(app: FastifyInstance) {
   app.post("/orders", { preHandler: [requireBotOrStaff] }, async (request, reply) => {
     const parsed = CreateOrderSchema.safeParse(request.body);
@@ -49,10 +56,48 @@ export async function orderRoutes(app: FastifyInstance) {
       };
     });
 
+    // B8: duplicate detection — same customer + same items + same address within 10 min
+    const fingerprint = orderFingerprint(itemData);
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+
+    const recentOrders = await prisma.order.findMany({
+      where: { customerId, createdAt: { gte: tenMinutesAgo } },
+      include: {
+        items: { include: { variant: { include: { product: true } } } },
+      },
+    });
+
+    const duplicate = recentOrders.find((o) => {
+      const existing = o.items.map((i) => ({
+        variantId: i.variantId,
+        quantity: i.quantity,
+      }));
+      return orderFingerprint(existing) === fingerprint && o.address === address;
+    });
+
+    if (duplicate) {
+      return reply.status(200).send({
+        id: duplicate.id,
+        customerId: duplicate.customerId,
+        items: duplicate.items.map((i) => ({
+          productId: i.variant.productId,
+          variantId: i.variantId,
+          name: i.variant.product.name,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice,
+        })),
+        total: duplicate.total,
+        status: duplicate.status,
+        address: duplicate.address,
+        paymentMethod: duplicate.paymentMethod,
+        createdAt: duplicate.createdAt.toISOString(),
+        duplicate: true,
+      });
+    }
+
     let order;
     try {
       order = await prisma.$transaction(async (tx) => {
-        
         for (const item of itemData) {
           const v = await tx.productVariant.findUnique({
             where: { id: item.variantId },
@@ -68,13 +113,11 @@ export async function orderRoutes(app: FastifyInstance) {
           }
         }
 
-        
         for (const item of itemData) {
           await tx.productVariant.update({
             where: { id: item.variantId },
             data: { stock: { decrement: item.quantity } },
           });
-
           await tx.stockMovement.create({
             data: {
               variantId: item.variantId,
@@ -84,7 +127,6 @@ export async function orderRoutes(app: FastifyInstance) {
           });
         }
 
-        
         return tx.order.create({
           data: {
             customerId,
@@ -101,25 +143,18 @@ export async function orderRoutes(app: FastifyInstance) {
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-
       if (msg.startsWith("insufficient_stock:")) {
-        
         const parts = msg.split(":");
-        const variantId = parts[1];
-        const have = Number(parts[2]?.replace("have=", "") ?? 0);
-        const want = Number(parts[3]?.replace("want=", "") ?? 0);
         return reply.status(409).send({
           error: "insufficient_stock",
-          variantId,
-          have,
-          want,
+          variantId: parts[1],
+          have: Number(parts[2]?.replace("have=", "") ?? 0),
+          want: Number(parts[3]?.replace("want=", "") ?? 0),
         });
       }
-
       if (msg.startsWith("variant_missing:")) {
         return reply.status(400).send({ error: msg });
       }
-
       app.log.error(err);
       return reply.status(500).send({ error: "order_creation_failed" });
     }
