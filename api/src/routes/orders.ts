@@ -17,7 +17,6 @@ export async function orderRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: "customer_not_found" });
     }
 
-    
     const variantIds = items
       .map((i) => i.variantId)
       .filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -37,7 +36,6 @@ export async function orderRoutes(app: FastifyInstance) {
       }
     }
 
-    // B6: server computes all prices. No client-sent price is trusted.
     let total = 0;
     const itemData = items.map((item) => {
       const variant = variantMap.get(item.variantId!)!;
@@ -51,21 +49,80 @@ export async function orderRoutes(app: FastifyInstance) {
       };
     });
 
-    const order = await prisma.order.create({
-      data: {
-        customerId,
-        address,
-        paymentMethod,
-        total,
-        status: "pending",
-        items: { create: itemData },
-      },
-      include: {
-        items: {
-          include: { variant: { include: { product: true } } },
-        },
-      },
-    });
+    let order;
+    try {
+      order = await prisma.$transaction(async (tx) => {
+        
+        for (const item of itemData) {
+          const v = await tx.productVariant.findUnique({
+            where: { id: item.variantId },
+            select: { stock: true },
+          });
+          if (!v) {
+            throw new Error(`variant_missing:${item.variantId}`);
+          }
+          if (v.stock < item.quantity) {
+            throw new Error(
+              `insufficient_stock:${item.variantId}:have=${v.stock}:want=${item.quantity}`
+            );
+          }
+        }
+
+        
+        for (const item of itemData) {
+          await tx.productVariant.update({
+            where: { id: item.variantId },
+            data: { stock: { decrement: item.quantity } },
+          });
+
+          await tx.stockMovement.create({
+            data: {
+              variantId: item.variantId,
+              delta: -item.quantity,
+              reason: "order_created",
+            },
+          });
+        }
+
+        
+        return tx.order.create({
+          data: {
+            customerId,
+            address,
+            paymentMethod,
+            total,
+            status: "pending",
+            items: { create: itemData },
+          },
+          include: {
+            items: { include: { variant: { include: { product: true } } } },
+          },
+        });
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+
+      if (msg.startsWith("insufficient_stock:")) {
+        
+        const parts = msg.split(":");
+        const variantId = parts[1];
+        const have = Number(parts[2]?.replace("have=", "") ?? 0);
+        const want = Number(parts[3]?.replace("want=", "") ?? 0);
+        return reply.status(409).send({
+          error: "insufficient_stock",
+          variantId,
+          have,
+          want,
+        });
+      }
+
+      if (msg.startsWith("variant_missing:")) {
+        return reply.status(400).send({ error: msg });
+      }
+
+      app.log.error(err);
+      return reply.status(500).send({ error: "order_creation_failed" });
+    }
 
     return reply.status(201).send({
       id: order.id,
