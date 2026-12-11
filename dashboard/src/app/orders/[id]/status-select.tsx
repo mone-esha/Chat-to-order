@@ -1,12 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { updateOrderStatus } from "./actions";
 
 const STATUSES = ["pending", "confirmed", "shipped", "delivered", "cancelled"] as const;
 type Status = (typeof STATUSES)[number];
 
-export function StatusSelect({ orderId, current }: { orderId: string; current: Status }) {
+export function StatusSelect({
+  orderId,
+  current,
+}: {
+  orderId: string;
+  current: Status;
+}) {
+  const router = useRouter();
   const [selected, setSelected] = useState<Status>(current);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -20,7 +28,9 @@ export function StatusSelect({ orderId, current }: { orderId: string; current: S
       const result = await updateOrderStatus(orderId, next);
       if (!result.ok) {
         setError(result.error);
-        setSelected(current); // revert
+        setSelected(current);
+      } else {
+        router.refresh();
       }
     });
   }
