@@ -5,7 +5,7 @@
     "target": "ESNext",
     "types": ["node"],
     "esModuleInterop": true,
-    
+
     "sourceMap": true,
     "declaration": true,
     "declarationMap": true,
@@ -16,10 +16,6 @@
     "strict": true,
     "isolatedModules": true,
     "moduleDetection": "force",
-    "skipLibCheck": true,
-
-    "paths": {
-      "@chat-to-order/shared": ["../shared/src/index.ts"]
-    }
+    "skipLibCheck": true
   }
 }
