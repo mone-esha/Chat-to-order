@@ -3,7 +3,6 @@
   "version": "1.0.0",
   "private": true,
   "description": "Monorepo: `bot/`, `api/`, `dashboard/`, `shared/`, `docs/`.",
-<<<<<<< HEAD
   "main": "index.js",
   "directories": {
     "doc": "docs"
@@ -20,13 +19,6 @@
     "format:check": "prettier --check .",
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:adapter": "cd bot && bash tests/no-grammy-outside-channels.sh"
-=======
-  "workspaces": ["api", "shared", "dashboard", "bot"],
-  "scripts": {
-    "lint": "eslint .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
->>>>>>> 23bfc6ca014cf8467932318f05c658190a59803c
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.0.0",
