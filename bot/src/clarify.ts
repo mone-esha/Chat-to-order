@@ -121,9 +121,43 @@ export function applyAnswer(
     return updated;
   }
 
-  // Free-text answer → treat as address (simplest heuristic for now)
-  if (!updated.address && answer.length > 3) {
-    updated.address = answer;
+  // Free-text answer. Try, in order:
+  //   (a) a size for an existing unresolved item
+  //   (b) a product name for an unresolved item
+  //   (c) an address
+  const text = answer.trim();
+
+  // (a) If there's an item that matched a product but lacks a size,
+  // and the text matches one of that product's sizes, use it.
+  for (const item of updated.items) {
+    const m = matchProduct(item.rawName, catalog);
+    if (!m.product) continue;
+    if (item.size) continue;
+    const sizedVariants = m.product.variants.filter((v) => v.size);
+    const match = sizedVariants.find(
+      (v) => v.size!.toLowerCase() === text.toLowerCase()
+    );
+    if (match) {
+      item.size = match.size!;
+      return updated;
+    }
+  }
+
+  // (b) If there's an unresolved item, try to resolve it with the text.
+  const unresolvedItem = updated.items.find(
+    (i) => matchProduct(i.rawName, catalog).product === null
+  );
+  if (unresolvedItem) {
+    const m = matchProduct(text, catalog);
+    if (m.product) {
+      unresolvedItem.rawName = m.product.name;
+      return updated;
+    }
+  }
+
+  // (c) Fall back to address.
+  if (!updated.address && text.length > 3) {
+    updated.address = text;
   }
 
   return updated;

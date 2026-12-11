@@ -35,14 +35,20 @@ export class MockCatalogClient implements CatalogClient {
           { id: "v7", size: "L", color: "Blue", stock: 2 },
         ],
       },
-      // Add more mock products here if needed to hit 8 total
     ];
   }
 
-  // --- DAY 3 ADDITION: Mock Order Creation ---
+  async createCustomer(payload: { phone: string; name?: string }) {
+    return {
+      id: `mock-customer-${payload.phone}`,
+      phone: payload.phone,
+      name: payload.name ?? null,
+    };
+  }
+
   async createOrder(payload: CreateOrder): Promise<Order> {
     console.log("🛠️ [MOCK API] Creating order:", payload);
-    
+
     return {
       id: `mock-${Date.now()}`,
       customerId: payload.customerId,
@@ -51,7 +57,7 @@ export class MockCatalogClient implements CatalogClient {
         variantId: i.variantId,
         name: "Mock Product",
         quantity: i.quantity,
-        unitPrice: 500, // Mock price
+        unitPrice: 500,
       })),
       total: payload.items.reduce((s, i) => s + i.quantity * 500, 0),
       status: "pending" as const,

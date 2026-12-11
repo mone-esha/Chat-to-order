@@ -13,6 +13,9 @@
     "shared",
     "dashboard"
   ],
+  "overrides": {
+    "ajv": "^8.12.0"
+  },
   "scripts": {
     "lint": "eslint .",
     "format": "prettier --write .",

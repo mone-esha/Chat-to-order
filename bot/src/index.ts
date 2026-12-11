@@ -15,13 +15,17 @@ const channel: ChannelAdapter = new TelegramAdapter(config.telegramToken);
 
 // --- 1. API TOGGLE ---
 const useMock = process.env.USE_MOCK_API === "true";
-const apiClient = useMock 
-  ? new MockCatalogClient() 
-  : new HttpOrderApiClient(process.env.API_BASE_URL || "http://localhost:3000", process.env.API_KEY);
+const apiClient = useMock
+  ? new MockCatalogClient()
+  : new HttpOrderApiClient(
+      process.env.API_BASE_URL || "http://localhost:3001",
+      process.env.API_KEY
+    );
 
 let cachedCatalog: Product[] = [];
 
-apiClient.getProducts()
+apiClient
+  .getProducts()
   .then((p) => {
     cachedCatalog = p;
     console.log(`Catalog loaded: ${p.length} products (Mock: ${useMock})`);
@@ -29,29 +33,31 @@ apiClient.getProducts()
   .catch((err) => console.error("Catalog load failed:", err));
 
 // --- 2. HELPER: Convert ExtractedOrder to API Payload ---
-function buildOrderPayload(draft: ExtractedOrder, catalog: Product[], chatId: string): CreateOrder | null {
+function buildOrderPayload(
+  draft: ExtractedOrder,
+  catalog: Product[],
+  customerId: string
+): CreateOrder | null {
   if (!draft.address || !draft.paymentMethod || draft.items.length === 0) return null;
-  
+
   const items: CreateOrder["items"] = [];
   for (const item of draft.items) {
     const m = matchProduct(item.rawName, catalog);
-    if (!m.product) return null; // Unresolved product
-    
+    if (!m.product) return null;
+
     const variantId = matchVariant(m.product, item.size, item.color);
     const isSized = m.product.variants.some((v) => v.size);
-    
-    // If the product has sizes, but we couldn't match a variant, it's incomplete
     if (isSized && !variantId) return null;
 
-    items.push({ 
-      productId: m.product.id, 
-      variantId, 
-      quantity: item.quantity 
+    items.push({
+      productId: m.product.id,
+      variantId: variantId ?? null,
+      quantity: item.quantity,
     });
   }
-  
+
   return {
-    customerId: chatId, // Using chatId as customerId
+    customerId,
     items,
     address: draft.address,
     paymentMethod: draft.paymentMethod,
@@ -61,7 +67,7 @@ function buildOrderPayload(draft: ExtractedOrder, catalog: Product[], chatId: st
 // --- 3. THE FLOW LOOP ---
 async function continueFlow(state: ChatState): Promise<void> {
   const q = nextQuestion(state.draft, cachedCatalog);
-  
+
   if (q) {
     state.stage = "clarifying";
     setState(state);
@@ -72,11 +78,14 @@ async function continueFlow(state: ChatState): Promise<void> {
     }
     return;
   }
-  
-  // Nothing missing -> Confirm
+
   state.stage = "confirming";
   setState(state);
-  await channel.sendButtons(state.chatId, buildSummary(state.draft, cachedCatalog), CONFIRM_BUTTONS);
+  await channel.sendButtons(
+    state.chatId,
+    buildSummary(state.draft, cachedCatalog),
+    CONFIRM_BUTTONS
+  );
 }
 
 // --- 4. MESSAGE HANDLER ---
@@ -85,17 +94,33 @@ channel.onMessage(async (msg) => {
     if (isExpired(msg.chatId)) clearState(msg.chatId);
     const existing = getState(msg.chatId);
 
+    // Edit mode: the next message replaces the draft entirely.
+    if (existing && existing.stage === "editing") {
+      await channel.sendText(msg.chatId, "Reading your updated order…");
+      const extracted = await extractOrder(msg.text);
+      if (!extracted) {
+        return channel.sendText(
+          msg.chatId,
+          "Sorry, I couldn't parse that. Please send the order again."
+        );
+      }
+      existing.draft = extracted;
+      existing.stage = "clarifying";
+      setState(existing);
+      return continueFlow(existing);
+    }
+
     if (!existing) {
       await channel.sendText(msg.chatId, "Reading your order…");
       const extracted = await extractOrder(msg.text);
       if (!extracted) return channel.sendText(msg.chatId, "Sorry, I couldn't parse that.");
 
-      const state: ChatState = { 
-        chatId: msg.chatId, 
-        draft: extracted, 
-        stage: "clarifying", 
-        pendingField: null, 
-        lastActivity: Date.now() 
+      const state: ChatState = {
+        chatId: msg.chatId,
+        draft: extracted,
+        stage: "clarifying",
+        pendingField: null,
+        lastActivity: Date.now(),
       };
       setState(state);
       return continueFlow(state);
@@ -110,7 +135,7 @@ channel.onMessage(async (msg) => {
   }
 });
 
-// --- 5. BUTTON HANDLER (Confirm, Cancel, Pick, Size) ---
+// --- 5. BUTTON HANDLER ---
 channel.onButton(async (press) => {
   try {
     const existing = getState(press.chatId);
@@ -118,27 +143,43 @@ channel.onButton(async (press) => {
 
     if (existing.stage === "confirming") {
       if (press.data === "confirm:yes") {
-        const payload = buildOrderPayload(existing.draft, cachedCatalog, press.chatId);
+        await channel.sendText(press.chatId, "Placing order...");
+
+        const customer = await apiClient.createCustomer({
+          phone: press.chatId,
+        });
+
+        const payload = buildOrderPayload(existing.draft, cachedCatalog, customer.id);
         if (!payload) {
           return channel.sendText(press.chatId, "Order incomplete. Please re-send.");
         }
-        
-        await channel.sendText(press.chatId, "Placing order...");
+
         const order = await apiClient.createOrder(payload);
-        
-        console.log("✅ Order placed:", order.id);
-        await channel.sendText(press.chatId, `✅ Order placed! ID: ${order.id}\nTotal: ৳${order.total}`);
+        const isDuplicate = (order as any).duplicate === true;
+
+        console.log("✅ Order placed:", order.id, isDuplicate ? "(duplicate)" : "");
+        await channel.sendText(
+          press.chatId,
+          isDuplicate
+            ? `You already placed this order a moment ago: ${order.id}\nTotal: ৳${order.total}`
+            : `✅ Order placed! ID: ${order.id}\nTotal: ৳${order.total}`
+        );
         clearState(press.chatId);
         return;
       }
-      
+
       if (press.data === "confirm:no") {
         clearState(press.chatId);
         return channel.sendText(press.chatId, "❌ Order cancelled.");
       }
-      
+
       if (press.data === "confirm:edit") {
-        return channel.sendText(press.chatId, "What would you like to change?");
+        existing.stage = "editing";
+        setState(existing);
+        return channel.sendText(
+          press.chatId,
+          "Send the corrected order (items, size, address, payment)."
+        );
       }
     }
 
