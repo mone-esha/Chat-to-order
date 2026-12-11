@@ -1,7 +1,6 @@
 import "dotenv/config";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { admin } from "better-auth/plugins";
 import { prisma } from "./db.js";
 
 export const auth = betterAuth({
@@ -16,7 +15,6 @@ export const auth = betterAuth({
     enabled: true,
     disableSignUp: true,
   },
-  plugins: [admin()],
   session: {
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24,
