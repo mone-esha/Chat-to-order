@@ -40,88 +40,96 @@ export default async function OrderDetailPage({
   const order: Order = await res.json();
 
   return (
-    <main className="p-8 max-w-3xl mx-auto">
-      <div className="flex justify-between items-center mb-4">
-        <Link href="/orders" className="text-sm text-blue-600 hover:underline">
-          ← Back to orders
+    <div className="space-y-6 max-w-3xl">
+      <div className="flex items-center justify-between">
+        <Link href="/orders" className="text-sm text-gray-500 hover:text-gray-900">
+          ← Orders
         </Link>
         <Link
           href={`/orders/${order.id}/invoice`}
-          className="text-sm bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded"
+          className="text-sm bg-white border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md"
         >
-          🖨 Invoice
+          🖨 Print invoice
         </Link>
       </div>
 
-      <div className="flex justify-between items-start mb-6">
+      <div className="flex justify-between items-start">
         <div>
-          <h1 className="text-2xl font-bold font-mono">#{order.id.slice(0, 12)}</h1>
-          <p className="text-sm text-gray-500">
+          <h1 className="text-2xl font-semibold text-gray-900 font-mono">
+            #{order.id.slice(0, 12)}
+          </h1>
+          <p className="text-sm text-gray-500 mt-1">
             {new Date(order.createdAt).toLocaleString()}
           </p>
         </div>
         <StatusSelect orderId={order.id} current={order.status as any} />
       </div>
 
-      <section className="mb-6">
-        <h2 className="text-sm font-semibold text-gray-700 mb-2">Customer</h2>
-        <div className="bg-white border rounded p-4 text-sm space-y-1">
+      <section className="bg-white border border-gray-200 rounded-lg p-5">
+        <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">
+          Customer
+        </h2>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div>
-            <span className="text-gray-500">Name: </span>
-            {order.customer?.name ?? "—"}
+            <dt className="text-gray-500">Name</dt>
+            <dd className="text-gray-900">{order.customer?.name ?? "—"}</dd>
           </div>
           <div>
-            <span className="text-gray-500">Phone: </span>
-            {order.customer?.phone ?? "—"}
+            <dt className="text-gray-500">Phone</dt>
+            <dd className="text-gray-900">{order.customer?.phone ?? "—"}</dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-gray-500">Delivery address</dt>
+            <dd className="text-gray-900">{order.address}</dd>
           </div>
           <div>
-            <span className="text-gray-500">Address: </span>
-            {order.address}
+            <dt className="text-gray-500">Payment</dt>
+            <dd className="text-gray-900 uppercase">{order.paymentMethod}</dd>
           </div>
-          <div>
-            <span className="text-gray-500">Payment: </span>
-            <span className="uppercase">{order.paymentMethod}</span>
-          </div>
-        </div>
+        </dl>
       </section>
 
-      <section className="mb-6">
-        <h2 className="text-sm font-semibold text-gray-700 mb-2">Items</h2>
-        <table className="w-full text-sm border-collapse bg-white border rounded overflow-hidden">
-          <thead>
-            <tr className="border-b text-left bg-gray-50">
-              <th className="py-2 px-3">Product</th>
-              <th className="py-2 px-3 text-right">Qty</th>
-              <th className="py-2 px-3 text-right">Unit price</th>
-              <th className="py-2 px-3 text-right">Line total</th>
+      <section className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <div className="px-5 py-3 border-b border-gray-200">
+          <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+            Items
+          </h2>
+        </div>
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 border-b border-gray-200">
+            <tr className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-5 py-2">Product</th>
+              <th className="px-5 py-2 text-right">Qty</th>
+              <th className="px-5 py-2 text-right">Unit</th>
+              <th className="px-5 py-2 text-right">Total</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-gray-100">
             {order.items.map((i) => (
-              <tr key={`${i.variantId}`} className="border-b last:border-0">
-                <td className="py-2 px-3">{i.name}</td>
-                <td className="py-2 px-3 text-right">{i.quantity}</td>
-                <td className="py-2 px-3 text-right">
+              <tr key={i.variantId}>
+                <td className="px-5 py-3 text-gray-900">{i.name}</td>
+                <td className="px-5 py-3 text-right text-gray-700">{i.quantity}</td>
+                <td className="px-5 py-3 text-right text-gray-700">
                   {i.unitPrice.toLocaleString()}
                 </td>
-                <td className="py-2 px-3 text-right">
+                <td className="px-5 py-3 text-right text-gray-900">
                   {i.lineTotal.toLocaleString()}
                 </td>
               </tr>
             ))}
           </tbody>
-          <tfoot>
-            <tr className="border-t bg-gray-50">
-              <td colSpan={3} className="py-2 px-3 text-right font-semibold">
+          <tfoot className="bg-gray-50 border-t border-gray-200">
+            <tr>
+              <td colSpan={3} className="px-5 py-3 text-right text-sm font-medium text-gray-700">
                 Total
               </td>
-              <td className="py-2 px-3 text-right font-semibold">
-                {order.total.toLocaleString()} BDT
+              <td className="px-5 py-3 text-right text-base font-semibold text-gray-900">
+                ৳{order.total.toLocaleString()}
               </td>
             </tr>
           </tfoot>
         </table>
       </section>
-    </main>
+    </div>
   );
 }
