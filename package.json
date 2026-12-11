@@ -7,11 +7,18 @@
   "directories": {
     "doc": "docs"
   },
+  "workspaces": [
+    "bot",
+    "api",
+    "shared",
+    "dashboard"
+  ],
   "scripts": {
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:adapter": "cd bot && bash tests/no-grammy-outside-channels.sh"
   },
   "repository": {
     "type": "git",
