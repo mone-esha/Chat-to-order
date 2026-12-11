@@ -1,95 +1,134 @@
 [
   {
-    "id": 1, "tag": "banglish",
-    "input": "2ta lal shirt M, 1ta blue jeans 32, Dhanmondi te pathan, COD",
+    "id": 1, "input": "2ta lal shirt M, 1ta blue jeans 32, Dhanmondi te pathan, COD",
     "expected": {
       "items": [
-        {"rawName": "lal shirt", "quantity": 2, "size": "M"},
-        {"rawName": "blue jeans", "quantity": 1, "size": "32"}
+        {"rawName": "lal shirt", "quantity": 2, "size": "M", "color": null},
+        {"rawName": "blue jeans", "quantity": 1, "size": "32", "color": null}
       ],
-      "address": "Dhanmondi", "paymentMethod": "cod"
+      "address": "Dhanmondi", "paymentMethod": "cod", "language": "banglish", "missing": []
     }
   },
   {
-    "id": 2, "tag": "english-clean",
-    "input": "I want 3 white t-shirt size L and 1 black cap, deliver to House 12, Road 5, Mirpur 10. Cash on delivery",
+    "id": 2, "input": "I want 3 white t-shirt size L and 1 black cap, deliver to House 12, Road 5, Mirpur 10. Cash on delivery",
     "expected": {
       "items": [
-        {"rawName": "white t-shirt", "quantity": 3, "size": "L"},
-        {"rawName": "black cap", "quantity": 1, "size": null}
+        {"rawName": "white t-shirt", "quantity": 3, "size": "L", "color": null},
+        {"rawName": "black cap", "quantity": 1, "size": null, "color": null}
       ],
-      "address": "House 12, Road 5, Mirpur 10", "paymentMethod": "cod"
+      "address": "House 12, Road 5, Mirpur 10", "paymentMethod": "cod", "language": "en", "missing": []
     }
   },
   {
-    "id": 3, "tag": "bangla",
-    "input": "২টা লাল শার্ট M সাইজ, উত্তরা তে পাঠাবেন, ক্যাশ অন ডেলিভারি",
+    "id": 3, "input": "২টা লাল শার্ট M সাইজ, উত্তরা তে পাঠাবেন, ক্যাশ অন ডেলিভারি",
     "expected": {
-      "items": [{"rawName": "লাল শার্ট", "quantity": 2, "size": "M"}],
-      "address": "উত্তরা", "paymentMethod": "cod"
+      "items": [{"rawName": "লাল শার্ট", "quantity": 2, "size": "M", "color": null}],
+      "address": "উত্তরা", "paymentMethod": "cod", "language": "mixed", "missing": []
     }
   },
   {
-    "id": 4, "tag": "missing-size",
-    "input": "ekta blue jeans lagbe, Gulshan 2 e",
+    "id": 4, "input": "ekta blue jeans lagbe, Gulshan 2 e",
     "expected": {
-      "items": [{"rawName": "blue jeans", "quantity": 1, "size": null}],
-      "address": "Gulshan 2", "paymentMethod": null
+      "items": [{"rawName": "blue jeans", "quantity": 1, "size": null, "color": null}],
+      "address": "Gulshan 2", "paymentMethod": null, "language": "banglish", "missing": ["paymentMethod", "size"]
     }
   },
   {
-    "id": 5, "tag": "missing-address",
-    "input": "2 red shirt L please, bkash",
+    "id": 5, "input": "2 red shirt L please, bkash",
     "expected": {
-      "items": [{"rawName": "red shirt", "quantity": 2, "size": "L"}],
-      "address": null, "paymentMethod": "bkash"
+      "items": [{"rawName": "red shirt", "quantity": 2, "size": "L", "color": null}],
+      "address": null, "paymentMethod": "bkash", "language": "en", "missing": ["address"]
     }
   },
   {
-    "id": 6, "tag": "typos",
-    "input": "2ta lal shrit M, 1 jens 32, mirpur 10, cod",
+    "id": 6, "input": "2ta lal shrit M, 1 jens 32, mirpur 10, cod",
     "expected": {
       "items": [
-        {"rawName": "lal shrit", "quantity": 2, "size": "M"},
-        {"rawName": "jens", "quantity": 1, "size": "32"}
+        {"rawName": "lal shrit", "quantity": 2, "size": "M", "color": null},
+        {"rawName": "jens", "quantity": 1, "size": "32", "color": null}
       ],
-      "address": "mirpur 10", "paymentMethod": "cod"
+      "address": "mirpur 10", "paymentMethod": "cod", "language": "banglish", "missing": []
     }
   },
   {
-    "id": 7, "tag": "three-items",
-    "input": "1 red shirt M, 2 black socks, 1 blue cap, Banani te, cod",
+    "id": 7, "input": "1 red shirt M, 2 black socks, 1 blue cap, Banani te, cod",
     "expected": {
       "items": [
-        {"rawName": "red shirt", "quantity": 1, "size": "M"},
-        {"rawName": "black socks", "quantity": 2, "size": null},
-        {"rawName": "blue cap", "quantity": 1, "size": null}
+        {"rawName": "red shirt", "quantity": 1, "size": "M", "color": null},
+        {"rawName": "black socks", "quantity": 2, "size": null, "color": null},
+        {"rawName": "blue cap", "quantity": 1, "size": null, "color": null}
       ],
-      "address": "Banani", "paymentMethod": "cod"
+      "address": "Banani", "paymentMethod": "cod", "language": "banglish", "missing": []
     }
   },
-  {
-    "id": 8, "tag": "not-an-order",
-    "input": "apnader delivery charge koto?",
-    "expected": { "items": [], "address": null, "paymentMethod": null }
+      {
+    "id": 8, "input": "apnader delivery charge koto?",
+    "expected": { 
+      "items": [], 
+      "address": null, 
+      "paymentMethod": null, 
+      "language": "banglish", 
+      "missing": ["address", "items", "paymentMethod"] 
+    }
   },
+  
+
   {
-    "id": 9, "tag": "mixed",
-    "input": "Bhai 2 pcs white polo XL lagbe, ধানমন্ডি 27 te pathaben, COD",
+    "id": 9, "input": "Bhai 2 pcs white polo XL lagbe, ধানমন্ডি 27 te pathaben, COD",
     "expected": {
-      "items": [{"rawName": "white polo", "quantity": 2, "size": "XL"}],
-      "address": "ধানমন্ডি 27", "paymentMethod": "cod"
+      "items": [{"rawName": "white polo", "quantity": 2, "size": "XL", "color": null}],
+      "address": "ধানমন্ডি 27", "paymentMethod": "cod", "language": "mixed", "missing": []
     }
   },
   {
-    "id": 10, "tag": "quantity-words",
-    "input": "dui ta lal shirt L ar ekta green hoodie M, Uttara sector 7, nagad",
+    "id": 10, "input": "dui ta lal shirt L ar ekta green hoodie M, Uttara sector 7, nagad",
     "expected": {
       "items": [
-        {"rawName": "lal shirt", "quantity": 2, "size": "L"},
-        {"rawName": "green hoodie", "quantity": 1, "size": "M"}
+        {"rawName": "lal shirt", "quantity": 2, "size": "L", "color": null},
+        {"rawName": "green hoodie", "quantity": 1, "size": "M", "color": null}
       ],
-      "address": "Uttara sector 7", "paymentMethod": "nagad"
+      "address": "Uttara sector 7", "paymentMethod": "nagad", "language": "banglish", "missing": []
+    }
+  },
+  {
+    "id": 11, "input": "আমি একটা নীল পাঞ্জাবি চাই, সাইজ এল, বাসা ১২, রোড ৫, ধানমন্ডি, ক্যাশ",
+    "expected": {
+      "items": [{"rawName": "নীল পাঞ্জাবি", "quantity": 1, "size": "L", "color": null}],
+      "address": "বাসা ১২, রোড ৫, ধানমন্ডি", "paymentMethod": "cod", "language": "mixed", "missing": []
+    }
+  },
+  {
+    "id": 12, "input": "shirt",
+    "expected": {
+      "items": [{"rawName": "shirt", "quantity": 1, "size": null, "color": null}],
+      "address": null, "paymentMethod": null, "language": "en", "missing": ["address", "paymentMethod", "size"]
+    }
+  },
+  {
+    "id": 13, "input": "I need 2 ta lal genji size M, ১ টা কালো প্যান্ট, delivery to Mirpur, pay with nagad",
+    "expected": {
+      "items": [
+        {"rawName": "lal genji", "quantity": 2, "size": "M", "color": null},
+        {"rawName": "কালো প্যান্ট", "quantity": 1, "size": null, "color": null}
+      ],
+      "address": "Mirpur", "paymentMethod": "nagad", "language": "mixed", "missing": ["size"]
+    }
+  },
+  {
+    "id": 14, "input": "1 red shirt M, Dhanmondi, pay with credit card",
+    "expected": {
+      "items": [{"rawName": "red shirt", "quantity": 1, "size": "M", "color": null}],
+      "address": "Dhanmondi", "paymentMethod": null, "language": "en", "missing": ["paymentMethod"]
+    }
+  },
+  {
+    "id": 15, "input": "2 red shirt M, 3 blue jeans 32, Gulshan, cash on delivery",
+    "expected": {
+      "items": [
+        {"rawName": "red shirt", "quantity": 2, "size": "M", "color": null},
+        {"rawName": "blue jeans", "quantity": 3, "size": "32", "color": null}
+      ],
+      "address": "Gulshan", "paymentMethod": "cod", "language": "en", "missing": []
     }
   }
 ]
