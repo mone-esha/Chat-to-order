@@ -1,31 +1,63 @@
-import { ProductSchema, type Product } from "../../../shared/src/order.js";
 import type { CatalogClient } from "./types.js";
-
-function make(
-  id: string, name: string, price: number, aliases: string[],
-  color: string | null, sizeList: (string | null)[]
-): Product {
-  return {
-    id, name, price, aliases,
-    variants: sizeList.map((s, i) => ({
-      id: `${id}-v${i + 1}`, size: s, color, stock: 10,
-    })),
-  };
-}
-
-const DATA: Product[] = [
-  make("p1", "Red Shirt", 900, ["lal shirt", "red shirt", "লাল শার্ট"], "red", ["M", "L", "XL"]),
-  make("p2", "Blue Jeans", 1500, ["blue jeans", "nil jeans", "jeans", "নীল জিন্স"], "blue", ["30", "32", "34"]),
-  make("p3", "White T-Shirt", 600, ["white t-shirt", "sada t-shirt", "সাদা টি-শার্ট"], "white", ["M", "L", "XL"]),
-  make("p4", "Black Cap", 350, ["black cap", "kalo cap", "কালো ক্যাপ"], "black", [null]),
-  make("p5", "White Polo", 800, ["white polo", "sada polo", "সাদা পোলো"], "white", ["M", "L", "XL"]),
-  make("p6", "Green Hoodie", 1800, ["green hoodie", "sobuj hoodie", "সবুজ হুডি"], "green", ["M", "L"]),
-  make("p7", "Black Socks", 150, ["black socks", "kalo moja", "কালো মোজা"], "black", [null]),
-  make("p8", "Maroon Shirt", 950, ["maroon shirt", "maroon er shirt"], "maroon", ["M", "L"]),
-];
+import type { Product, CreateOrder, Order } from "@chat-to-order/shared";
 
 export class MockCatalogClient implements CatalogClient {
   async getProducts(): Promise<Product[]> {
-    return ProductSchema.array().parse(DATA);
+    return [
+      {
+        id: "p1",
+        name: "Red Shirt",
+        price: 800,
+        aliases: ["lal shirt", "red shirt", "lal genji"],
+        variants: [
+          { id: "v1", size: "M", color: "Red", stock: 5 },
+          { id: "v2", size: "L", color: "Red", stock: 3 },
+        ],
+      },
+      {
+        id: "p2",
+        name: "Blue Jeans",
+        price: 1200,
+        aliases: ["blue jeans", "jeans", "blue pant"],
+        variants: [
+          { id: "v3", size: "30", color: "Blue", stock: 2 },
+          { id: "v4", size: "32", color: "Blue", stock: 4 },
+          { id: "v5", size: "34", color: "Blue", stock: 1 },
+        ],
+      },
+      {
+        id: "p3",
+        name: "Blue Panjabi",
+        price: 1500,
+        aliases: ["nil panjabi", "blue panjabi", "panjabi"],
+        variants: [
+          { id: "v6", size: "M", color: "Blue", stock: 3 },
+          { id: "v7", size: "L", color: "Blue", stock: 2 },
+        ],
+      },
+      // Add more mock products here if needed to hit 8 total
+    ];
+  }
+
+  // --- DAY 3 ADDITION: Mock Order Creation ---
+  async createOrder(payload: CreateOrder): Promise<Order> {
+    console.log("🛠️ [MOCK API] Creating order:", payload);
+    
+    return {
+      id: `mock-${Date.now()}`,
+      customerId: payload.customerId,
+      items: payload.items.map((i) => ({
+        productId: i.productId,
+        variantId: i.variantId,
+        name: "Mock Product",
+        quantity: i.quantity,
+        unitPrice: 500, // Mock price
+      })),
+      total: payload.items.reduce((s, i) => s + i.quantity * 500, 0),
+      status: "pending" as const,
+      address: payload.address,
+      paymentMethod: payload.paymentMethod,
+      createdAt: new Date().toISOString(),
+    };
   }
 }

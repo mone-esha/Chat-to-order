@@ -3,32 +3,65 @@ import type { ChannelAdapter } from "./channels/types.js";
 import { TelegramAdapter } from "./channels/telegram.js";
 import { extractOrder } from "./extract.js";
 import { MockCatalogClient } from "./catalog/mock.js";
-import type { CatalogClient } from "./catalog/types.js";
+import { HttpOrderApiClient } from "./api.js";
 import { nextQuestion, applyAnswer } from "./clarify.js";
 import { buildSummary, CONFIRM_BUTTONS } from "./confirm.js";
 import { getState, setState, clearState, isExpired } from "./state.js";
 import type { ChatState } from "./state.js";
-import type { Product } from "@chat-to-order/shared";
+import type { Product, CreateOrder, ExtractedOrder } from "@chat-to-order/shared";
+import { matchProduct, matchVariant } from "./match.js";
 
 const channel: ChannelAdapter = new TelegramAdapter(config.telegramToken);
 
-// Load catalog once on startup (A5)
-const catalogClient: CatalogClient = new MockCatalogClient();
+// --- 1. API TOGGLE ---
+const useMock = process.env.USE_MOCK_API === "true";
+const apiClient = useMock 
+  ? new MockCatalogClient() 
+  : new HttpOrderApiClient(process.env.API_BASE_URL || "http://localhost:3000", process.env.API_KEY);
+
 let cachedCatalog: Product[] = [];
-catalogClient
-  .getProducts()
+
+apiClient.getProducts()
   .then((p) => {
     cachedCatalog = p;
-    console.log(`Catalog loaded: ${p.length} products`);
+    console.log(`Catalog loaded: ${p.length} products (Mock: ${useMock})`);
   })
   .catch((err) => console.error("Catalog load failed:", err));
 
-// ─────────────────────────────────────────────
-// Shared flow: extract → clarify → confirm
-// ─────────────────────────────────────────────
+// --- 2. HELPER: Convert ExtractedOrder to API Payload ---
+function buildOrderPayload(draft: ExtractedOrder, catalog: Product[], chatId: string): CreateOrder | null {
+  if (!draft.address || !draft.paymentMethod || draft.items.length === 0) return null;
+  
+  const items: CreateOrder["items"] = [];
+  for (const item of draft.items) {
+    const m = matchProduct(item.rawName, catalog);
+    if (!m.product) return null; // Unresolved product
+    
+    const variantId = matchVariant(m.product, item.size, item.color);
+    const isSized = m.product.variants.some((v) => v.size);
+    
+    // If the product has sizes, but we couldn't match a variant, it's incomplete
+    if (isSized && !variantId) return null;
+
+    items.push({ 
+      productId: m.product.id, 
+      variantId, 
+      quantity: item.quantity 
+    });
+  }
+  
+  return {
+    customerId: chatId, // Using chatId as customerId
+    items,
+    address: draft.address,
+    paymentMethod: draft.paymentMethod,
+  };
+}
+
+// --- 3. THE FLOW LOOP ---
 async function continueFlow(state: ChatState): Promise<void> {
   const q = nextQuestion(state.draft, cachedCatalog);
-
+  
   if (q) {
     state.stage = "clarifying";
     setState(state);
@@ -39,122 +72,85 @@ async function continueFlow(state: ChatState): Promise<void> {
     }
     return;
   }
-
-  // Nothing missing → confirm
+  
+  // Nothing missing -> Confirm
   state.stage = "confirming";
   setState(state);
-  await channel.sendButtons(
-    state.chatId,
-    buildSummary(state.draft, cachedCatalog),
-    CONFIRM_BUTTONS
-  );
+  await channel.sendButtons(state.chatId, buildSummary(state.draft, cachedCatalog), CONFIRM_BUTTONS);
 }
 
-// ─────────────────────────────────────────────
-// Plain text handler
-// ─────────────────────────────────────────────
+// --- 4. MESSAGE HANDLER ---
 channel.onMessage(async (msg) => {
   try {
-    // Expiry fall-through (doc review #2)
-    if (isExpired(msg.chatId)) {
-      clearState(msg.chatId);
-      await channel.sendText(
-        msg.chatId,
-        "Your previous order expired. Let's start fresh!"
-      );
-    }
-
+    if (isExpired(msg.chatId)) clearState(msg.chatId);
     const existing = getState(msg.chatId);
 
-    // No active state → extract fresh
     if (!existing) {
       await channel.sendText(msg.chatId, "Reading your order…");
       const extracted = await extractOrder(msg.text);
+      if (!extracted) return channel.sendText(msg.chatId, "Sorry, I couldn't parse that.");
 
-      if (!extracted) {
-        await channel.sendText(
-          msg.chatId,
-          "Sorry, I couldn't parse that. Try again?"
-        );
-        return;
-      }
-
-      const state: ChatState = {
-        chatId: msg.chatId,
-        draft: extracted,
-        stage: "clarifying",
-        pendingField: null,
-        lastActivity: Date.now(),
+      const state: ChatState = { 
+        chatId: msg.chatId, 
+        draft: extracted, 
+        stage: "clarifying", 
+        pendingField: null, 
+        lastActivity: Date.now() 
       };
       setState(state);
-      await continueFlow(state);
-      return;
+      return continueFlow(state);
     }
 
-    // Active state → treat message as an answer
     existing.draft = applyAnswer(existing.draft, msg.text, cachedCatalog);
     setState(existing);
     await continueFlow(existing);
   } catch (err) {
     console.error("Message handler error:", err);
-    await channel.sendText(
-      msg.chatId,
-      "Something went wrong, please try again."
-    );
+    await channel.sendText(msg.chatId, "Something went wrong.");
   }
 });
 
-// ─────────────────────────────────────────────
-// Button press handler (confirm/edit/cancel, pick/size/pay)
-// ─────────────────────────────────────────────
+// --- 5. BUTTON HANDLER (Confirm, Cancel, Pick, Size) ---
 channel.onButton(async (press) => {
   try {
     const existing = getState(press.chatId);
-    if (!existing) {
-      await channel.sendText(
-        press.chatId,
-        "That button is stale — please send your order again."
-      );
-      return;
-    }
+    if (!existing) return channel.sendText(press.chatId, "Button is stale — send order again.");
 
-    // Confirm stage buttons
     if (existing.stage === "confirming") {
       if (press.data === "confirm:yes") {
-        console.log("CONFIRMED:", JSON.stringify(existing.draft, null, 2));
-        await channel.sendText(
-          press.chatId,
-          "✅ Order placed! (API call wired on Day 3)"
-        );
+        const payload = buildOrderPayload(existing.draft, cachedCatalog, press.chatId);
+        if (!payload) {
+          return channel.sendText(press.chatId, "Order incomplete. Please re-send.");
+        }
+        
+        await channel.sendText(press.chatId, "Placing order...");
+        const order = await apiClient.createOrder(payload);
+        
+        console.log("✅ Order placed:", order.id);
+        await channel.sendText(press.chatId, `✅ Order placed! ID: ${order.id}\nTotal: ৳${order.total}`);
         clearState(press.chatId);
         return;
       }
+      
       if (press.data === "confirm:no") {
         clearState(press.chatId);
-        await channel.sendText(press.chatId, "❌ Order cancelled.");
-        return;
+        return channel.sendText(press.chatId, "❌ Order cancelled.");
       }
+      
       if (press.data === "confirm:edit") {
-        await channel.sendText(
-          press.chatId,
-          "What would you like to change? Send the corrected detail."
-        );
-        return;
+        return channel.sendText(press.chatId, "What would you like to change?");
       }
     }
 
-    // Clarifying stage buttons (pick/size/pay)
+    // Handle Pick / Size / Pay buttons
     existing.draft = applyAnswer(existing.draft, press.data, cachedCatalog);
     setState(existing);
     await continueFlow(existing);
   } catch (err) {
-    console.error("Button handler error:", err);
-    await channel.sendText(
-      press.chatId,
-      "Something went wrong, please try again."
-    );
+    console.error("Button error:", err);
+    await channel.sendText(press.chatId, "❌ Error placing order. Please try again.");
   }
 });
 
-console.log("Bot is running via adapter — Day 2 flow active");
+console.log("Bot is running — Day 3 API connected");
 channel.start();
