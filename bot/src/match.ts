@@ -1,7 +1,5 @@
 import type { Product } from "@chat-to-order/shared";
 
-// Normalize text for fair comparison (from the document's I6 note)
-// Bangla digits -> ASCII, lowercase, trim, collapse whitespace
 export function normalize(text: string): string {
   return text
     .toLowerCase()
@@ -13,11 +11,10 @@ export function normalize(text: string): string {
 export interface MatchResult {
   product: Product | null;
   variantId: string | null;
-  confidence: number; // 0.0 - 1.0
-  alternatives: Product[]; // for "did you mean?" questions
+  confidence: number;
+  alternatives: Product[];
 }
 
-// Simple Levenshtein distance for fuzzy matching
 function levenshtein(a: string, b: string): number {
   const dp: number[][] = Array.from({ length: a.length + 1 }, () =>
     Array(b.length + 1).fill(0)
@@ -35,10 +32,7 @@ function levenshtein(a: string, b: string): number {
   return dp[a.length]![b.length]!;
 }
 
-export function matchProduct(
-  rawName: string,
-  catalog: Product[]
-): MatchResult {
+export function matchProduct(rawName: string, catalog: Product[]): MatchResult {
   const needle = normalize(rawName);
 
   // 1. Exact alias/name match = confidence 1.0
@@ -49,7 +43,35 @@ export function matchProduct(
     }
   }
 
-  // 2. Fuzzy match — score by best similarity
+  // 2. Single-token match: if the needle is one word, find products whose
+  // name or aliases contain that word as a token. "shirt" matches all
+  // products with "shirt" in the name → clarification asks which one.
+  const needleTokens = needle.split(" ").filter(Boolean);
+  if (needleTokens.length === 1) {
+    const token = needleTokens[0]!;
+    const tokenMatches = catalog.filter((p) => {
+      const candidates = [p.name, ...p.aliases].map(normalize);
+      return candidates.some((c) => c.split(" ").includes(token));
+    });
+    if (tokenMatches.length === 1) {
+      return {
+        product: tokenMatches[0]!,
+        variantId: null,
+        confidence: 0.9,
+        alternatives: [],
+      };
+    }
+    if (tokenMatches.length > 1) {
+      return {
+        product: null,
+        variantId: null,
+        confidence: 0.6,
+        alternatives: tokenMatches.slice(0, 6),
+      };
+    }
+  }
+
+  // 3. Fuzzy match — score by best similarity
   const scored = catalog
     .map((p) => {
       const best = Math.min(
@@ -59,7 +81,7 @@ export function matchProduct(
             Math.max(needle.length, normalize(c).length)
         )
       );
-      return { product: p, score: 1 - best }; // higher = better
+      return { product: p, score: 1 - best };
     })
     .sort((a, b) => b.score - a.score);
 
@@ -69,7 +91,6 @@ export function matchProduct(
     return { product: null, variantId: null, confidence: 0, alternatives: [] };
   }
 
-  // 3. Apply thresholds from the doc
   if (best.score >= 0.85) {
     return {
       product: best.product,
@@ -79,7 +100,6 @@ export function matchProduct(
     };
   }
   if (best.score >= 0.5) {
-    // "Did you mean X?" — return top 3 alternatives above floor
     const alternatives = scored
       .filter((s) => s.score >= 0.4)
       .slice(0, 3)
@@ -91,7 +111,6 @@ export function matchProduct(
       alternatives,
     };
   }
-  // Below 0.5 → no match, use full catalog as "which product?" options
   return {
     product: null,
     variantId: null,
@@ -100,7 +119,6 @@ export function matchProduct(
   };
 }
 
-// Match a size string to a variant of the product
 export function matchVariant(
   product: Product,
   size: string | null,

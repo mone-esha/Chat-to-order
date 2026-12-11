@@ -43,13 +43,10 @@ function buildOrderPayload(
   const items: CreateOrder["items"] = [];
   for (const item of draft.items) {
     const m = matchProduct(item.rawName, catalog);
-    if (!m.product) return null; // Unresolved product
+    if (!m.product) return null;
 
     const variantId = matchVariant(m.product, item.size, item.color);
     const isSized = m.product.variants.some((v) => v.size);
-
-    // Sized products require a variant. Unsized products send null and
-    // let the API resolve the single variant.
     if (isSized && !variantId) return null;
 
     items.push({
@@ -82,7 +79,6 @@ async function continueFlow(state: ChatState): Promise<void> {
     return;
   }
 
-  // Nothing missing -> Confirm
   state.stage = "confirming";
   setState(state);
   await channel.sendButtons(
@@ -97,6 +93,22 @@ channel.onMessage(async (msg) => {
   try {
     if (isExpired(msg.chatId)) clearState(msg.chatId);
     const existing = getState(msg.chatId);
+
+    // Edit mode: the next message replaces the draft entirely.
+    if (existing && existing.stage === "editing") {
+      await channel.sendText(msg.chatId, "Reading your updated order…");
+      const extracted = await extractOrder(msg.text);
+      if (!extracted) {
+        return channel.sendText(
+          msg.chatId,
+          "Sorry, I couldn't parse that. Please send the order again."
+        );
+      }
+      existing.draft = extracted;
+      existing.stage = "clarifying";
+      setState(existing);
+      return continueFlow(existing);
+    }
 
     if (!existing) {
       await channel.sendText(msg.chatId, "Reading your order…");
@@ -123,7 +135,7 @@ channel.onMessage(async (msg) => {
   }
 });
 
-// --- 5. BUTTON HANDLER (Confirm, Cancel, Pick, Size) ---
+// --- 5. BUTTON HANDLER ---
 channel.onButton(async (press) => {
   try {
     const existing = getState(press.chatId);
@@ -133,8 +145,6 @@ channel.onButton(async (press) => {
       if (press.data === "confirm:yes") {
         await channel.sendText(press.chatId, "Placing order...");
 
-        // Create (or upsert) the customer first. Telegram chatId is used as the
-        // phone key — acceptable for the demo; replace with real phone extraction later.
         const customer = await apiClient.createCustomer({
           phone: press.chatId,
         });
@@ -145,11 +155,14 @@ channel.onButton(async (press) => {
         }
 
         const order = await apiClient.createOrder(payload);
+        const isDuplicate = (order as any).duplicate === true;
 
-        console.log("✅ Order placed:", order.id);
+        console.log("✅ Order placed:", order.id, isDuplicate ? "(duplicate)" : "");
         await channel.sendText(
           press.chatId,
-          `✅ Order placed! ID: ${order.id}\nTotal: ৳${order.total}`
+          isDuplicate
+            ? `You already placed this order a moment ago: ${order.id}\nTotal: ৳${order.total}`
+            : `✅ Order placed! ID: ${order.id}\nTotal: ৳${order.total}`
         );
         clearState(press.chatId);
         return;
@@ -161,7 +174,12 @@ channel.onButton(async (press) => {
       }
 
       if (press.data === "confirm:edit") {
-        return channel.sendText(press.chatId, "What would you like to change?");
+        existing.stage = "editing";
+        setState(existing);
+        return channel.sendText(
+          press.chatId,
+          "Send the corrected order (items, size, address, payment)."
+        );
       }
     }
 

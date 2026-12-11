@@ -1,6 +1,6 @@
 import type { ExtractedOrder } from "@chat-to-order/shared";
 
-export type Stage = "extracting" | "clarifying" | "confirming";
+export type Stage = "extracting" | "clarifying" | "confirming" | "editing";
 
 export interface ChatState {
   chatId: string;
@@ -11,7 +11,7 @@ export interface ChatState {
 }
 
 const STORE = new Map<string, ChatState>();
-const TTL_MS = 30 * 60 * 1000; // 30 minutes
+const TTL_MS = 30 * 60 * 1000;
 
 export function getState(chatId: string): ChatState | null {
   const s = STORE.get(chatId);
@@ -32,7 +32,6 @@ export function clearState(chatId: string): void {
   STORE.delete(chatId);
 }
 
-// Checks if a stored state exists but is past its TTL (so caller can notify user)
 export function isExpired(chatId: string): boolean {
   const s = STORE.get(chatId);
   if (!s) return false;
