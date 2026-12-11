@@ -24,32 +24,59 @@ export async function orderRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: "customer_not_found" });
     }
 
-    const variantIds = items
-      .map((i) => i.variantId)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
-
-    if (variantIds.length !== items.length) {
-      return reply.status(400).send({ error: "every_item_requires_a_variant" });
+    // Resolve every item to a concrete variant id.
+    // - If the bot sent a variantId, use it.
+    // - If it sent null, the product must have exactly one variant; use it.
+    const resolvedVariantIds: string[] = [];
+    for (const item of items) {
+      if (item.variantId) {
+        resolvedVariantIds.push(item.variantId);
+        continue;
+      }
+      const productVariants = await prisma.productVariant.findMany({
+        where: { productId: item.productId },
+      });
+      if (productVariants.length !== 1) {
+        return reply.status(400).send({
+          error: "ambiguous_variant",
+          productId: item.productId,
+          variantCount: productVariants.length,
+          hint:
+            productVariants.length === 0
+              ? "product has no variants"
+              : "product has multiple variants; specify variantId",
+        });
+      }
+      resolvedVariantIds.push(productVariants[0].id);
     }
 
     const variants = await prisma.productVariant.findMany({
-      where: { id: { in: variantIds } },
+      where: { id: { in: resolvedVariantIds } },
     });
     const variantMap = new Map(variants.map((v) => [v.id, v]));
 
-    for (const item of items) {
-      if (!variantMap.has(item.variantId!)) {
-        return reply.status(400).send({ error: `variant_not_found:${item.variantId}` });
+    for (let idx = 0; idx < items.length; idx++) {
+      const variantId = resolvedVariantIds[idx]!;
+      const item = items[idx]!;
+      const variant = variantMap.get(variantId);
+      if (!variant) {
+        return reply.status(400).send({ error: `variant_not_found:${variantId}` });
+      }
+      if (variant.productId !== item.productId) {
+        return reply
+          .status(400)
+          .send({ error: `variant_product_mismatch:${variantId}:${item.productId}` });
       }
     }
 
     let total = 0;
-    const itemData = items.map((item) => {
-      const variant = variantMap.get(item.variantId!)!;
+    const itemData = items.map((item, idx) => {
+      const variantId = resolvedVariantIds[idx]!;
+      const variant = variantMap.get(variantId)!;
       const lineTotal = variant.price * item.quantity;
       total += lineTotal;
       return {
-        variantId: variant.id,
+        variantId,
         quantity: item.quantity,
         unitPrice: variant.price,
         lineTotal,
@@ -103,9 +130,7 @@ export async function orderRoutes(app: FastifyInstance) {
             where: { id: item.variantId },
             select: { stock: true },
           });
-          if (!v) {
-            throw new Error(`variant_missing:${item.variantId}`);
-          }
+          if (!v) throw new Error(`variant_missing:${item.variantId}`);
           if (v.stock < item.quantity) {
             throw new Error(
               `insufficient_stock:${item.variantId}:have=${v.stock}:want=${item.quantity}`

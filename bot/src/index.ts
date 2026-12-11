@@ -3,29 +3,177 @@ import type { ChannelAdapter } from "./channels/types.js";
 import { TelegramAdapter } from "./channels/telegram.js";
 import { extractOrder } from "./extract.js";
 import { MockCatalogClient } from "./catalog/mock.js";
-import type { CatalogClient } from "./catalog/types.js";
+import { HttpOrderApiClient } from "./api.js";
+import { nextQuestion, applyAnswer } from "./clarify.js";
+import { buildSummary, CONFIRM_BUTTONS } from "./confirm.js";
+import { getState, setState, clearState, isExpired } from "./state.js";
+import type { ChatState } from "./state.js";
+import type { Product, CreateOrder, ExtractedOrder } from "@chat-to-order/shared";
+import { matchProduct, matchVariant } from "./match.js";
+
 const channel: ChannelAdapter = new TelegramAdapter(config.telegramToken);
 
-// Load the mock catalog on startup (from A5)
-const catalog: CatalogClient = new MockCatalogClient();
-catalog.getProducts().then((p) => console.log(`Catalog loaded: ${p.length} products`));
+// --- 1. API TOGGLE ---
+const useMock = process.env.USE_MOCK_API === "true";
+const apiClient = useMock
+  ? new MockCatalogClient()
+  : new HttpOrderApiClient(
+      process.env.API_BASE_URL || "http://localhost:3001",
+      process.env.API_KEY
+    );
 
-// Message handler (from A3)
+let cachedCatalog: Product[] = [];
+
+apiClient
+  .getProducts()
+  .then((p) => {
+    cachedCatalog = p;
+    console.log(`Catalog loaded: ${p.length} products (Mock: ${useMock})`);
+  })
+  .catch((err) => console.error("Catalog load failed:", err));
+
+// --- 2. HELPER: Convert ExtractedOrder to API Payload ---
+function buildOrderPayload(
+  draft: ExtractedOrder,
+  catalog: Product[],
+  customerId: string
+): CreateOrder | null {
+  if (!draft.address || !draft.paymentMethod || draft.items.length === 0) return null;
+
+  const items: CreateOrder["items"] = [];
+  for (const item of draft.items) {
+    const m = matchProduct(item.rawName, catalog);
+    if (!m.product) return null; // Unresolved product
+
+    const variantId = matchVariant(m.product, item.size, item.color);
+    const isSized = m.product.variants.some((v) => v.size);
+
+    // Sized products require a variant. Unsized products send null and
+    // let the API resolve the single variant.
+    if (isSized && !variantId) return null;
+
+    items.push({
+      productId: m.product.id,
+      variantId: variantId ?? null,
+      quantity: item.quantity,
+    });
+  }
+
+  return {
+    customerId,
+    items,
+    address: draft.address,
+    paymentMethod: draft.paymentMethod,
+  };
+}
+
+// --- 3. THE FLOW LOOP ---
+async function continueFlow(state: ChatState): Promise<void> {
+  const q = nextQuestion(state.draft, cachedCatalog);
+
+  if (q) {
+    state.stage = "clarifying";
+    setState(state);
+    if (q.buttons && q.buttons.length > 0) {
+      await channel.sendButtons(state.chatId, q.question, q.buttons);
+    } else {
+      await channel.sendText(state.chatId, q.question);
+    }
+    return;
+  }
+
+  // Nothing missing -> Confirm
+  state.stage = "confirming";
+  setState(state);
+  await channel.sendButtons(
+    state.chatId,
+    buildSummary(state.draft, cachedCatalog),
+    CONFIRM_BUTTONS
+  );
+}
+
+// --- 4. MESSAGE HANDLER ---
 channel.onMessage(async (msg) => {
   try {
-    const extracted = await extractOrder(msg.text);
-    console.log(`\n[${msg.chatId}] ${msg.text}`);
-    console.log(JSON.stringify(extracted, null, 2));
-    
-    await channel.sendText(
-      msg.chatId,
-      extracted ? "received" : "Sorry, I could not read that. Could you rephrase?"
-    );
+    if (isExpired(msg.chatId)) clearState(msg.chatId);
+    const existing = getState(msg.chatId);
+
+    if (!existing) {
+      await channel.sendText(msg.chatId, "Reading your order…");
+      const extracted = await extractOrder(msg.text);
+      if (!extracted) return channel.sendText(msg.chatId, "Sorry, I couldn't parse that.");
+
+      const state: ChatState = {
+        chatId: msg.chatId,
+        draft: extracted,
+        stage: "clarifying",
+        pendingField: null,
+        lastActivity: Date.now(),
+      };
+      setState(state);
+      return continueFlow(state);
+    }
+
+    existing.draft = applyAnswer(existing.draft, msg.text, cachedCatalog);
+    setState(existing);
+    await continueFlow(existing);
   } catch (err) {
-    console.error("Handler error:", err);
-    await channel.sendText(msg.chatId, "Something went wrong, please try again.");
+    console.error("Message handler error:", err);
+    await channel.sendText(msg.chatId, "Something went wrong.");
   }
 });
 
-console.log("Bot is running via adapter");
+// --- 5. BUTTON HANDLER (Confirm, Cancel, Pick, Size) ---
+channel.onButton(async (press) => {
+  try {
+    const existing = getState(press.chatId);
+    if (!existing) return channel.sendText(press.chatId, "Button is stale — send order again.");
+
+    if (existing.stage === "confirming") {
+      if (press.data === "confirm:yes") {
+        await channel.sendText(press.chatId, "Placing order...");
+
+        // Create (or upsert) the customer first. Telegram chatId is used as the
+        // phone key — acceptable for the demo; replace with real phone extraction later.
+        const customer = await apiClient.createCustomer({
+          phone: press.chatId,
+        });
+
+        const payload = buildOrderPayload(existing.draft, cachedCatalog, customer.id);
+        if (!payload) {
+          return channel.sendText(press.chatId, "Order incomplete. Please re-send.");
+        }
+
+        const order = await apiClient.createOrder(payload);
+
+        console.log("✅ Order placed:", order.id);
+        await channel.sendText(
+          press.chatId,
+          `✅ Order placed! ID: ${order.id}\nTotal: ৳${order.total}`
+        );
+        clearState(press.chatId);
+        return;
+      }
+
+      if (press.data === "confirm:no") {
+        clearState(press.chatId);
+        return channel.sendText(press.chatId, "❌ Order cancelled.");
+      }
+
+      if (press.data === "confirm:edit") {
+        return channel.sendText(press.chatId, "What would you like to change?");
+      }
+    }
+
+    // Handle Pick / Size / Pay buttons
+    existing.draft = applyAnswer(existing.draft, press.data, cachedCatalog);
+    setState(existing);
+    await continueFlow(existing);
+  } catch (err) {
+    console.error("Button error:", err);
+    await channel.sendText(press.chatId, "❌ Error placing order. Please try again.");
+  }
+});
+
+console.log("Bot is running — Day 3 API connected");
 channel.start();
